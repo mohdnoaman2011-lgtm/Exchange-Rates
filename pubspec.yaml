@@ -1,5 +1,5 @@
 name: sudan_rates
-description: أسعار العملات مقابل الجنيه السوداني - البيانات من status.sd
+description: أسعار العملات مقابل الجنيه السوداني - البيانات من ratesudan.com
 publish_to: none
 version: 1.0.0+1
 
