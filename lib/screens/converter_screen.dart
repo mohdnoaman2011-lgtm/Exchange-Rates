@@ -47,7 +47,8 @@ class _ConverterScreenState extends State<ConverterScreen> {
         builder: (context, _) {
           final p = Pal.of(context);
           final st = widget.state;
-          final rate = st.rate(code)?.value(st.source);
+          final rawRate = st.rate(code)?.value(st.source);
+          final rate = (rawRate == null || rawRate.isNaN) ? null : rawRate;
           final amount = double.tryParse(input) ?? 0;
           final result = rate == null ? null : (toSdg ? amount * rate : amount / rate);
           // padding.bottom يشمل أصلاً ارتفاع شريط التنقل (extendBody)

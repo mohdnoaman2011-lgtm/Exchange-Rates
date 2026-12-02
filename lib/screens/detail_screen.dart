@@ -68,12 +68,13 @@ class DetailScreen extends StatelessWidget {
                       Text('ج.س', style: TextStyle(fontSize: 16, color: p.muted)),
                     ]),
                     const SizedBox(height: 8),
-                    Row(children: [
-                      CoralChip(
-                        '${r.deltaPct(state.source) >= 0 ? '+' : ''}${r.deltaPct(state.source).toStringAsFixed(1)}% '
-                        'عن ${state.source == RateSource.parallel ? 'البنك' : 'الموازي'}',
-                      ),
-                    ]),
+                    if (!r.deltaPct(state.source).isNaN)
+                      Row(children: [
+                        CoralChip(
+                          '${r.deltaPct(state.source) >= 0 ? '+' : ''}${r.deltaPct(state.source).toStringAsFixed(1)}% '
+                          'عن ${state.source == RateSource.parallel ? 'البنك' : 'الموازي'}',
+                        ),
+                      ]),
                     const SizedBox(height: 16),
                     Spark(state.series(code), height: 160),
                     Center(
