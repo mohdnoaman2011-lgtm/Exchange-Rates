@@ -2,26 +2,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'models.dart';
 
-/// يجلب الأسعار من status.sd
-///
-/// 1) الـ API الرسمي (الأساسي): GET /api/open/v1/currency مع الهيدر X-API-Key
-///    يمرَّر المفتاح عند البناء ولا يُكتب داخل الكود:
-///    flutter build apk --dart-define=STATUS_API_KEY=sk_live_xxx
-/// 2) احتياطي: قراءة الأسعار من الصفحة الرئيسية https://status.sd
+/// يجلب الأسعار من الصفحة الرئيسية https://ratesudan.com
+/// (جدول «كل العملات»: السوق الموازي + أعلى سعر في البنوك)
+/// احتياطي اختياري: API status.sd إذا مُرِّر مفتاح عند البناء STATUS_API_KEY
 class RatesService {
-  static const pageUrl = 'https://status.sd';
+  static const pageUrl = 'https://ratesudan.com/';
   static const apiUrl = 'https://status.sd/api/open/v1/currency';
   static const apiKey = String.fromEnvironment('STATUS_API_KEY');
-
-  // أسماء العملات كما تظهر في status.sd (بعد توحيد الهمزات)
-  static const _names = {
-    'USD': 'الدولار الامريكي',
-    'AED': 'الدرهم الاماراتي',
-    'EGP': 'الجنيه المصري',
-    'EUR': 'اليورو',
-    'SAR': 'الريال السعودي',
-    'QAR': 'الريال القطري',
-  };
 
   static const _headers = {
     'Accept-Language': 'ar',
@@ -29,16 +16,25 @@ class RatesService {
   };
 
   Future<RatesSnapshot> fetch() async {
+    String pageError;
+    try {
+      final res = await http
+          .get(Uri.parse(pageUrl), headers: _headers)
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) throw Exception('الموقع (${res.statusCode})');
+      return parseHtml(utf8.decode(res.bodyBytes));
+    } catch (e) {
+      pageError = 'الموقع: ${e.toString().replaceFirst('Exception: ', '')}';
+    }
+    // احتياطي: الـ API فقط إذا وُجد مفتاح
     if (apiKey.isNotEmpty) {
       try {
         return await _fromApi();
-      } catch (_) {/* نرجع للصفحة */}
+      } catch (e) {
+        throw Exception('$pageError\nAPI: ${e.toString().replaceFirst('Exception: ', '')}');
+      }
     }
-    final res = await http
-        .get(Uri.parse(pageUrl), headers: _headers)
-        .timeout(const Duration(seconds: 15));
-    if (res.statusCode != 200) throw Exception('تعذر الاتصال (${res.statusCode})');
-    return parseHtml(utf8.decode(res.bodyBytes));
+    throw Exception(pageError);
   }
 
   Future<RatesSnapshot> _fromApi() async {
@@ -103,22 +99,42 @@ class RatesService {
     return null;
   }
 
-  /// يستخرج الأسعار من نص الصفحة: «الدولار الامريكي $ · موازي 10,386 · بنك 4,886.38»
+  /// يستخرج الأسعار من نص صفحة ratesudan.com. صف الجدول بعد إزالة الوسوم:
+  /// «USD الدولار الأمريكي 12,430 ▲ +1.4٪ 34.4٪ 9,250 بنك المال المتحد»
+  /// (وإذا لم يتوفر سعر البنك: «... — — سيُضاف قريباً»)
   static RatesSnapshot parseHtml(String html) {
     var t = html
+        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
         .replaceAll(RegExp(r'<(script|style)[\s\S]*?</\1>', caseSensitive: false), ' ')
         .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&middot;', '·');
+        .replaceAll('&nbsp;', ' ');
     t = _norm(t).replaceAll(RegExp(r'\s+'), ' ');
 
+    const n = r'([\d,]+(?:\.\d+)?)';
+    final nextRow = RegExp(r'\b[A-Z]{2,3} ?[\u0600-\u06FF]');
+    final bankNum = RegExp('$n ?(?:بنك|مصرف)');
+
     final rates = <String, Rate>{};
-    _names.forEach((code, name) {
-      final m = RegExp(RegExp.escape(_norm(name)) +
-              r'[^\d]{0,40}?موازي[^\d]{0,10}([\d,.]+)[^\d]{0,20}?بنك[^\d]{0,10}([\d,.]+)')
-          .firstMatch(t);
-      if (m != null) rates[code] = Rate(code, _num(m[1]!), _num(m[2]!));
-    });
+    for (final c in currencies) {
+      final name = RegExp.escape(_norm(c.nameAr));
+      // الأفضل: صف الجدول (الرمز + الاسم + السعر)، ثم الاسم + السعر فقط
+      final m = RegExp('\\b${c.code} ?$name ?$n').firstMatch(t) ??
+          RegExp('$name ?$n').firstMatch(t);
+      if (m == null) continue;
+      final parallel = double.tryParse(m[1]!.replaceAll(',', ''));
+      if (parallel == null || parallel <= 0) continue;
+
+      // سعر البنك: أول رقم يليه اسم بنك، قبل بداية الصف التالي
+      var seg = t.substring(m.end, (m.end + 120).clamp(0, t.length));
+      final cut = nextRow.firstMatch(seg);
+      if (cut != null) seg = seg.substring(0, cut.start);
+      final bm = bankNum.firstMatch(seg);
+      final bank = bm == null ? null : double.tryParse(bm[1]!.replaceAll(',', ''));
+
+      rates[c.code] = bank != null && bank > 0
+          ? Rate(c.code, parallel, bank)
+          : Rate(c.code, parallel);
+    }
     if (rates.isEmpty) throw const FormatException('تعذر قراءة الأسعار من الصفحة');
     return RatesSnapshot(rates, DateTime.now());
   }
