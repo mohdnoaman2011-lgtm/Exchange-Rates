@@ -81,7 +81,15 @@ class PricesScreen extends StatelessWidget {
                   Expanded(
                     child: Center(
                       child: state.error != null
-                          ? TextButton(onPressed: state.refresh, child: const Text('إعادة المحاولة'))
+                          ? Column(mainAxisSize: MainAxisSize.min, children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Text(state.error!,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12, height: 1.5)),
+                              ),
+                              TextButton(onPressed: state.refresh, child: const Text('إعادة المحاولة')),
+                            ])
                           : const CircularProgressIndicator(color: Pal.coral),
                     ),
                   )
@@ -146,6 +154,7 @@ class _DeltaChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = r.deltaPct(s);
+    if (d.isNaN) return const SizedBox.shrink();
     return CoralChip('${d >= 0 ? '+' : ''}${d.toStringAsFixed(1)}% عن ${s == RateSource.parallel ? 'البنك' : 'الموازي'}');
   }
 }
