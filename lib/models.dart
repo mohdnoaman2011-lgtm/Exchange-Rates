@@ -19,18 +19,24 @@ String nameOf(String code) => currencies.firstWhere((c) => c.code == code).nameA
 class Rate {
   final String code;
   final double parallel, bank;
-  const Rate(this.code, this.parallel, this.bank);
+  const Rate(this.code, this.parallel, [this.bank = double.nan]);
+
+  /// سعر البنك غير متوفر من بعض المصادر (الصف بلا سعر بنك في الموقع)
+  bool get hasBank => !bank.isNaN;
 
   double value(RateSource s) => s == RateSource.parallel ? parallel : bank;
 
   /// الموازي: الفرق عن البنك، والبنك: الفرق عن الموازي
-  double deltaPct(RateSource s) => s == RateSource.parallel
-      ? (parallel - bank) / bank * 100
-      : (bank - parallel) / parallel * 100;
+  double deltaPct(RateSource s) => !hasBank
+      ? double.nan
+      : s == RateSource.parallel
+          ? (parallel - bank) / bank * 100
+          : (bank - parallel) / parallel * 100;
 
-  Map<String, dynamic> toJson() => {'code': code, 'parallel': parallel, 'bank': bank};
+  Map<String, dynamic> toJson() => {'code': code, 'parallel': parallel, 'bank': hasBank ? bank : null};
   factory Rate.fromJson(Map<String, dynamic> j) =>
-      Rate(j['code'], (j['parallel'] as num).toDouble(), (j['bank'] as num).toDouble());
+      Rate(j['code'], (j['parallel'] as num).toDouble(),
+          j['bank'] == null ? double.nan : (j['bank'] as num).toDouble());
 }
 
 class RatesSnapshot {
@@ -48,6 +54,7 @@ class RatesSnapshot {
 }
 
 String fmt(double v, [int? d]) {
+  if (v.isNaN || v.isInfinite) return '—';
   final dec = d ?? (v == v.roundToDouble() ? 0 : 2);
   final parts = v.toStringAsFixed(dec).split('.');
   final i = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',');
