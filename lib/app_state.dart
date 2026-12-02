@@ -72,8 +72,9 @@ class AppState extends ChangeNotifier {
   void _record() {
     for (final r in snapshot!.rates.values) {
       for (final s in RateSource.values) {
-        final l = history.putIfAbsent('${r.code}-${s.name}', () => []);
         final v = r.value(s);
+        if (v.isNaN) continue;
+        final l = history.putIfAbsent('${r.code}-${s.name}', () => []);
         if (l.isEmpty || l.last != v) l.add(v);
         if (l.length > 60) l.removeAt(0);
       }
